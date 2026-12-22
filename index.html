@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-Hant-HK"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#11231e"><title>C2 科二練習計時</title><style>
+*{box-sizing:border-box}body{margin:0;background:#11231e;color:#f3faf4;font:16px system-ui,sans-serif}main{width:min(100%,480px);margin:auto;padding:24px 18px}small{font-size:.9rem;color:#b8cfc1}h1{font-size:1.72rem;margin:.25em 0 .65em}p{line-height:1.5}.picks,.controls{display:grid;grid-template-columns:1fr 1fr;gap:9px}button{touch-action:manipulation;font:inherit;color:inherit;min-height:51px;border:1px solid #527267;border-radius:13px;background:#1f3530;font-weight:650;padding:8px}button[aria-pressed=true]{background:#c2f6aa;color:#14231a;border-color:#c2f6aa}button:disabled{opacity:.45}#panel{text-align:center;border:1px solid #527267;border-radius:21px;margin:14px 0;padding:18px 9px;background:#192f28}#clock{font-size:clamp(4rem,19vw,6rem);line-height:1.06;font-weight:850;font-variant-numeric:tabular-nums}#panel.over{border-color:#ffac98;color:#ffb7a5}#state{margin:.5em 0}.controls .primary{background:#c2f6aa;color:#14231a}#reset{grid-column:span 2}#tip{min-height:3em;color:#c8dace}#audio{display:block;margin-top:12px;min-height:40px}footer{margin-top:16px;color:#b8cfc1;font-size:.91rem;line-height:1.55}
+</style><main><small>C2 自動波 · 場地練習</small><h1>科目二計時器</h1><div class="picks" aria-label="揀項目"><button data-i="0">倒車入庫 · 3:30</button><button data-i="1">側方停車 · 1:30</button><button data-i="2">S 彎 · 正數</button><button data-i="3">直角轉彎 · 正數</button></div><section id="panel"><small id="mode"></small><div id="clock" role="timer">03:30</div><p id="state" role="status">準備好</p></section><div class="controls"><button id="start" class="primary">開始</button><button id="finish" disabled>完成</button><button id="reset">重設</button></div><label id="audio"><input id="beep" type="checkbox" checked> 到時響一下（開住網頁）</label><p id="tip"></p><footer>只供練習。由教練／乘客幫手撳，揸車時唔好操作手機。唔係考場官方感應器；切去背景或鎖屏可能聽唔到提示。</footer></main><script>
+'use strict';
+const items=[['倒車入庫',210,'第一次倒車開始撳；做完整套、最後駛出先撳完成。'],['側方停車',90,'開始倒車先撳；泊定仲未完，要計埋出庫。'],['S 彎',0,'練習正數時間，唔設倒數。'],['直角轉彎',0,'練習正數時間，唔設倒數。']];
+const $=id=>document.getElementById(id), picks=[...document.querySelectorAll('[data-i]')];
+let i=0,started=null,ended=null,sounded=false,audio=null,lock=null;
+const fmt=s=>[Math.floor(s/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');
+function model(elapsed,limit,active){const final=elapsed/1000;const exceeded=!!limit&&elapsed>limit*1000;return {exceeded,shown:limit?(exceeded?Math.floor((elapsed-limit*1000)/1000):Math.ceil(Math.max(0,limit*1000-elapsed)/1000)):Math.floor(final),mark:exceeded?'+':''};}
+function sound(){if(!$('beep').checked||!audio||audio.state!=='running')return;try{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=760;g.gain.value=.12;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.34);}catch{}}
+async function keep(){try{if(started!==null&&ended===null&&!document.hidden&&navigator.wakeLock&&!lock){const next=await navigator.wakeLock.request('screen');if(started===null||ended!==null){await next.release();return}lock=next;next.addEventListener('release',()=>{if(lock===next)lock=null});}}catch{}}
+function release(){if(lock){lock.release().catch(()=>{});lock=null;}}
+function show(){const [name,limit,tip]=items[i],active=started!==null&&ended===null;
+const elapsed=started===null?0:Math.max(0,(ended??Date.now())-started),m=model(elapsed,limit,active);
+$('mode').textContent=name+(limit?' · 倒數':' · 正數');$('clock').textContent=m.mark+fmt(m.shown);$('panel').classList.toggle('over',m.exceeded);
+const status=started===null?'準備好':active?(m.exceeded?'已超時 · 繼續記錄':'計時中'):('已完成 · 用咗 '+(elapsed/1000).toFixed(1)+' 秒'+(limit?(m.exceeded?' · 超時':' · 未超時'):''));
+if($('state').textContent!==status)$('state').textContent=status;
+$('tip').textContent=tip;$('start').disabled=active;$('start').textContent=ended===null?'開始':'再計一次';$('finish').disabled=!active;
+picks.forEach((p,k)=>{p.disabled=active;p.setAttribute('aria-pressed',k===i)});
+if(active&&limit&&elapsed>=limit*1000&&!sounded){sounded=true;sound();}}
+picks.forEach((p,k)=>p.onclick=()=>{if(started!==null&&ended===null)return;i=k;started=ended=null;sounded=false;show()});
+$('start').onclick=()=>{try{if($('beep').checked){audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});}}catch{} started=Date.now();ended=null;sounded=false;show();keep();};
+$('finish').onclick=()=>{if(started!==null&&ended===null){ended=Date.now();release();show()}};
+$('reset').onclick=()=>{if(started!==null&&ended===null&&!confirm('停止呢一轉並重設？'))return;started=ended=null;sounded=false;release();show()};
+document.addEventListener('visibilitychange',()=>{show();keep()});setInterval(show,120);show();
+</script></html>
